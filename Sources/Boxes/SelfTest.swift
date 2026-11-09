@@ -31,8 +31,9 @@ private final class Runner {
     func run() async {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // The debug build shares settings with the real app; put them back afterwards.
-        let savedSettings = ["printerName", "labelsPerBox"].map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        let savedSettings = ["printerName", "labelsPerBox", "mode"].map { ($0, UserDefaults.standard.object(forKey: $0)) }
         model.labelsPerBox = 1
+        model.mode = .pack
         NSApp.activate()
         NSApp.appearance = NSAppearance(named: .aqua)
         await pause(1.5)
@@ -134,18 +135,29 @@ private final class Runner {
 
         check(model.store.suggestedRooms(excluding: box.id).first == "Kitchen", "the room buttons start with Kitchen")
 
-        // ⌘F, type, find the coffee maker.
+        // ⌘F goes to Find with the cursor in the search: type, find the coffee maker.
         await command("f")
-        await pause(0.4)
+        await pause(0.6)
+        check(model.mode == .find, "⌘F opens Find")
+        snapshot("07a-find")
         await type("coffee")
         await pause(0.6)
-        check(model.query == "coffee", "⌘F jumps to search (query “\(model.query)”)")
-        check(model.visibleBoxes.map(\.number) == [1], "searching “coffee” finds box 1")
+        check(model.query == "coffee", "typing goes straight into the search (query “\(model.query)”)")
+        let found = model.store.roomGroups(matching: model.query)
+        check(found.map(\.room) == ["Kitchen"] && found.flatMap(\.boxes).map(\.number) == [1], "searching “coffee” finds box 1 in the Kitchen")
         snapshot("07-search")
 
-        // Clear search, delete box 3, then undo.
+        // Narrow Find to one room, then back to Pack to edit what it found.
         model.query = ""
-        await pause(0.3)
+        model.roomScope = "bedroom"
+        await pause(0.4)
+        snapshot("07b-find-room")
+        model.roomScope = nil
+        model.edit(found[0].boxes[0].id)
+        await pause(0.4)
+        check(model.mode == .pack && box.number == 1, "Edit takes box 1 back to Pack")
+
+        // Delete box 3, then undo.
         model.selection = model.store.boxes.last?.id
         unfocus()
         await pause(0.3)
@@ -210,6 +222,10 @@ private final class Runner {
         NSApp.appearance = NSAppearance(named: .darkAqua)
         await pause(0.8)
         snapshot("08-dark")
+        model.mode = .find
+        await pause(0.6)
+        snapshot("08b-dark-find")
+        model.mode = .pack
         NSApp.appearance = NSAppearance(named: .aqua)
 
         model.isShowingPrinterHelp = true

@@ -13,11 +13,44 @@ struct FocusRequest: Equatable {
     var field: EditorField
 }
 
+/// Pack is for writing labels; Find is for looking up what's where.
+enum AppMode: String, CaseIterable {
+    case pack, find
+
+    var title: String {
+        switch self {
+        case .pack: "Pack"
+        case .find: "Find"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .pack: "shippingbox"
+        case .find: "magnifyingglass"
+        }
+    }
+}
+
 @Observable
 final class AppModel {
     let store: BoxStore
     var selection: Box.ID?
-    var query = ""
+    /// Remembered, so after the move Boxes opens straight to Find.
+    var mode: AppMode {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: "mode") }
+    }
+
+    /// What Find is looking for.
+    var query = "" {
+        didSet {
+            // A new search looks in every room; pick one afterwards to narrow it.
+            if oldValue.isEmpty, !query.isEmpty { roomScope = nil }
+        }
+    }
+    /// Find narrowed to one room (a `RoomGroup.id`); nil shows every room.
+    var roomScope: String?
+    /// Set to put the cursor in Find's search field.
     var isSearchFocused = false
 
     /// Set to move the cursor; that box's label picks it up and clears it.
@@ -42,6 +75,7 @@ final class AppModel {
 
     init(store: BoxStore) {
         self.store = store
+        mode = UserDefaults.standard.string(forKey: "mode").flatMap(AppMode.init) ?? .pack
         let saved = UserDefaults.standard.integer(forKey: "labelsPerBox")
         labelsPerBox = LabelPrinting.copiesRange.contains(saved) ? saved : 1
         refreshPrinters()
@@ -62,9 +96,9 @@ final class AppModel {
         store[selection]
     }
 
-    /// Newest first, narrowed by the search field.
+    /// The Pack list: newest first.
     var visibleBoxes: [Box] {
-        store.search(query).reversed()
+        store.boxes.reversed()
     }
 
     // MARK: Boxes
@@ -72,18 +106,47 @@ final class AppModel {
     /// Starts the next box in the same room, since you pack a room at a time.
     /// If the newest box is still waiting to be filled, it goes there instead of making another.
     func newBox() {
-        query = ""
-        if let newest = store.boxes.last, newest.items.isEmpty, !newest.isPrinted {
+        mode = .pack
+        if let newest = emptyNewestBox {
             selection = newest.id
             focus(newest.roomName.isEmpty ? .room : .contents, in: newest.id)
             return
         }
-        let room = selectedBox?.roomName ?? store.boxes.last?.roomName ?? ""
+        let room = nextRoom
         let box = store.addBox(room: room)
         withAnimation(.snappy(duration: 0.35)) {
             selection = box.id
         }
         focus(room.isEmpty ? .room : .contents, in: box.id)
+    }
+
+    /// Where New Box will land: its number and room.
+    var upcomingBox: (number: Int, room: String) {
+        if let newest = emptyNewestBox {
+            return (newest.number, newest.roomName)
+        }
+        return (store.nextNumber, nextRoom)
+    }
+
+    private var emptyNewestBox: Box? {
+        guard let newest = store.boxes.last, newest.items.isEmpty, !newest.isPrinted else { return nil }
+        return newest
+    }
+
+    private var nextRoom: String {
+        selectedBox?.roomName ?? store.boxes.last?.roomName ?? ""
+    }
+
+    /// Opens a box's label in Pack, say after finding it.
+    func edit(_ id: Box.ID) {
+        selection = id
+        mode = .pack
+    }
+
+    /// ⌘F: over to Find, cursor in the search field.
+    func find() {
+        mode = .find
+        isSearchFocused = true
     }
 
     // MARK: Rooms

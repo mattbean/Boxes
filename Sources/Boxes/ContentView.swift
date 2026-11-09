@@ -9,28 +9,29 @@ struct ContentView: View {
         @Bindable var model = model
 
         NavigationSplitView {
-            Sidebar()
-                .navigationSplitViewColumnWidth(min: 240, ideal: 290, max: 380)
-        } detail: {
-            if let box = model.selectedBox {
-                LabelStage(boxID: box.id)
-            } else {
-                ContentUnavailableView {
-                    Label("No Box Selected", systemImage: "shippingbox")
-                } description: {
-                    Text("Pick a box on the left, or start a new one.")
-                } actions: {
-                    Button("New Box") { model.newBox() }
-                        .buttonStyle(PrimaryButtonStyle())
+            Group {
+                switch model.mode {
+                case .pack: Sidebar()
+                case .find: RoomList()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(KraftBackground())
+            }
+            .navigationSplitViewColumnWidth(min: 240, ideal: 290, max: 380)
+        } detail: {
+            switch model.mode {
+            case .pack: packDetail
+            case .find: FindView()
             }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("New Box", systemImage: "plus") { model.newBox() }
-                    .help("Start the next box  ⌘N")
+            ToolbarItem(placement: .principal) {
+                Picker("View", selection: $model.mode) {
+                    ForEach(AppMode.allCases, id: \.self) { mode in
+                        Label(mode.title, systemImage: mode.symbol).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelStyle(.titleAndIcon)
+                .help("Pack to write labels, Find to look up what’s where  ⌘1 ⌘2")
             }
         }
         .frame(minWidth: 820, minHeight: 640)
@@ -44,21 +45,36 @@ struct ContentView: View {
             model.refreshPrinters()
         }
     }
+
+    @ViewBuilder private var packDetail: some View {
+        if let box = model.selectedBox {
+            LabelStage(boxID: box.id)
+        } else {
+            ContentUnavailableView {
+                Label("No Box Selected", systemImage: "shippingbox")
+            } description: {
+                Text("Pick a box on the left, or start a new one.")
+            } actions: {
+                Button("New Box") { model.newBox() }
+                    .buttonStyle(PrimaryButtonStyle())
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(KraftBackground())
+        }
+    }
 }
 
 // MARK: - Sidebar
 
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
-    @FocusState private var searchFocused: Bool
 
     var body: some View {
         @Bindable var model = model
-        let boxes = model.visibleBoxes
 
         List(selection: $model.selection) {
-            ForEach(boxes) { box in
-                BoxRow(box: box, query: model.query)
+            ForEach(model.visibleBoxes) { box in
+                BoxRow(box: box)
                     .tag(box.id)
                     .contextMenu {
                         Button("Print Label") {
@@ -70,29 +86,67 @@ struct Sidebar: View {
                     }
             }
         }
-        .overlay {
-            if boxes.isEmpty, !model.query.isEmpty {
-                ContentUnavailableView.search(text: model.query)
-            }
-        }
-        .searchable(text: $model.query, placement: .sidebar, prompt: "Find anything")
-        .searchFocused($searchFocused)
-        .onChange(of: model.isSearchFocused) {
-            if model.isSearchFocused {
-                searchFocused = true
-                model.isSearchFocused = false
-            }
-        }
         .onDeleteCommand { model.deleteSelected() }
+        // A bar rather than an inset, so rows scrolling under it fade like they do under the toolbar.
+        .safeAreaBar(edge: .top, spacing: 0) {
+            NewBoxButton()
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             SidebarFooter()
         }
     }
 }
 
+/// Pinned above the list, right where the new box will appear, and says which one it'll be.
+struct NewBoxButton: View {
+    @Environment(AppModel.self) private var model
+    @State private var isHovered = false
+
+    var body: some View {
+        let next = model.upcomingBox
+
+        Button { model.newBox() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .frame(minWidth: 34, minHeight: 30)
+                    .padding(.horizontal, 2)
+                    .background {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("New Box")
+                        .font(.headline)
+                    Text(next.room.isEmpty ? "Box \(next.number)" : "Box \(next.number) · \(next.room)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+
+                Text("⌘N")
+                    .font(.callout)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .background(.primary.opacity(isHovered ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .padding(.horizontal, 10)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+        .help("Start box \(next.number)  ⌘N")
+    }
+}
+
 struct BoxRow: View {
     var box: Box
-    var query: String
 
     var body: some View {
         HStack(spacing: 12) {
@@ -126,12 +180,10 @@ struct BoxRow: View {
     }
 
     private var subtitle: String {
-        let matches = BoxStore.matchingItems(in: box, for: query)
-        let shown = matches.isEmpty ? box.items : matches
-        if shown.isEmpty {
+        if box.items.isEmpty {
             return box.handling.isEmpty ? "Nothing listed yet" : box.handling.map(\.title).joined(separator: ", ")
         }
-        return shown.joined(separator: ", ")
+        return box.items.joined(separator: ", ")
     }
 }
 

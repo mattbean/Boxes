@@ -1,6 +1,15 @@
 import Foundation
 import Observation
 
+/// One room's boxes, for finding things.
+public nonisolated struct RoomGroup: Identifiable, Equatable, Sendable {
+    /// As it's written on the labels; empty for boxes with no room yet.
+    public var room: String
+    public var boxes: [Box]
+
+    public var id: String { room.lowercased() }
+}
+
 /// Every box in the move, saved to disk as you type.
 @Observable
 public final class BoxStore {
@@ -176,11 +185,31 @@ public final class BoxStore {
         return box.items.filter { item in words.contains { item.localizedStandardContains($0) } }
     }
 
-    private static func searchWords(_ query: String) -> [String] {
+    /// The words a search looks for: "box #12 mugs" looks for "12" and "mugs".
+    public static func searchWords(_ query: String) -> [String] {
         query
             .split(whereSeparator: { $0.isWhitespace || $0 == "#" })
             .map(String.init)
             .filter { $0.caseInsensitiveCompare("box") != .orderedSame }
+    }
+
+    /// Boxes with something on them, grouped by room for looking things up:
+    /// rooms A to Z, then boxes with no room yet, each room's boxes in number order.
+    public func roomGroups(matching query: String = "") -> [RoomGroup] {
+        // A room is always spelled the way its first box has it, whatever the search finds.
+        var spelling: [String: String] = [:]
+        for box in boxes where !box.isBlank && spelling[box.roomName.lowercased()] == nil {
+            spelling[box.roomName.lowercased()] = box.roomName
+        }
+        var groups: [String: RoomGroup] = [:]
+        for box in search(query) where !box.isBlank {
+            let key = box.roomName.lowercased()
+            groups[key, default: RoomGroup(room: spelling[key] ?? box.roomName, boxes: [])].boxes.append(box)
+        }
+        return groups.values.sorted { a, b in
+            if a.room.isEmpty != b.room.isEmpty { return b.room.isEmpty }
+            return a.room.localizedStandardCompare(b.room) == .orderedAscending
+        }
     }
 
     // MARK: Saving

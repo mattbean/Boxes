@@ -12,6 +12,10 @@ enum Theme {
     static let chipText = Color.adaptive(light: 0x2B2219, dark: 0xF6F1E8)
     static let quietText = Color.adaptive(light: 0x5C4C38, dark: 0xC9BBA6)
     static let unprinted = Color.orange
+    /// Find's search field, sitting on the cardboard.
+    static let field = Color.adaptive(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 0.85, darkAlpha: 0.1)
+    /// Highlighter yellow, for what a search found.
+    static let highlight = Color(nsColor: NSColor(hex: 0xFFD84D))
 }
 
 extension Color {

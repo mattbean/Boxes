@@ -71,8 +71,15 @@ struct BoxCommands: Commands {
             Button("Delete Box") { model.deleteSelected() }
         }
         CommandGroup(after: .textEditing) {
-            Button("Find a Box…") { model.isSearchFocused = true }
+            Button("Find a Box…") { model.find() }
                 .keyboardShortcut("f")
+        }
+        CommandGroup(before: .sidebar) {
+            Button("Pack") { model.mode = .pack }
+                .keyboardShortcut("1")
+            Button("Find") { model.mode = .find }
+                .keyboardShortcut("2")
+            Divider()
         }
         CommandGroup(replacing: .help) {
             Button("Setting Up a Zebra Printer…") { model.isShowingPrinterHelp = true }

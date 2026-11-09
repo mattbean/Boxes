@@ -8,7 +8,11 @@ is the label that prints.
 
 - Type the room in the black band, press Return, list what's inside (one thing per line).
 - **⌘P** prints, then **⌘N** starts the next box in the same room.
-- **⌘F** finds anything: "coffee" → Box 7, Kitchen.
+- **Pack** and **Find** (⌘1 / ⌘2, top of the window) switch between writing labels and looking things up.
+  **New Box** sits at the top of the Pack list and says which box is next.
+- **Find** shows every room, box and what's inside, like a wall of small labels. Pick a room on the
+  left, or type: "coffee" → Box 7, Kitchen, with the coffee maker highlighted. **⌘F** jumps straight
+  there. Double-click a box (or **Edit**) to open its label in Pack.
 - **⇧⌘P** prints every label that isn't on a box yet. **⌥⌘P** prints with the system dialog.
 - **×1 ⌄** on the Print button sets how many labels each box gets (say, top and side).
   It's remembered for every label, and a box's copies come out together.

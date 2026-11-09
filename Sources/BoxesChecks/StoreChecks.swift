@@ -140,6 +140,25 @@ let storeChecks: [Check] = [
         expect(BoxStore.matchingItems(in: store.boxes[0], for: "coffee") == ["Coffee maker"])
     }),
 
+    ("Find groups boxes by room, A to Z, with roomless boxes last", {
+        let store = BoxStore(fileURL: nil)
+        for (room, contents) in [("Office", "Lamp"), ("", "Mystery cables"), ("Kitchen", "Mugs"), ("office", "Stapler"), ("Den", "")] {
+            var box = store.addBox()
+            box.room = room
+            box.contents = contents
+            store.update(box)
+        }
+        store.addBox()  // blank: nothing to find
+        let groups = store.roomGroups()
+        expect(groups.map(\.room) == ["Den", "Kitchen", "Office", ""], "\(groups.map(\.room))")
+        expect(groups.first { $0.id == "office" }?.boxes.map(\.number) == [1, 4], "spelled differently, same room")
+        expect(groups.flatMap(\.boxes).count == 5, "the blank box is left out")
+
+        let found = store.roomGroups(matching: "stapler")
+        expect(found.map(\.room) == ["Office"] && found[0].boxes.map(\.number) == [4], "\(found)")
+        expect(store.roomGroups(matching: "nothing like this").isEmpty)
+    }),
+
     ("restoring after the number was reused gets a new number", {
         let store = BoxStore(fileURL: nil)
         store.addBox()
